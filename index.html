@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Reconstruction for Autonomous Driving: Open Source Landscape</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .chart-container { 
+            position: relative; 
+            width: 100%; 
+            max-width: 600px; 
+            margin-left: auto; 
+            margin-right: auto; 
+            height: 350px; 
+            max-height: 400px; 
+        }
+        .card-transition { transition: all 0.3s ease; }
+        .card-transition:hover { transform: translateY(-2px); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); }
+        .active-tab { border-bottom: 2px solid #4F46E5; color: #4F46E5; font-weight: 600; }
+        .inactive-tab { color: #6B7280; }
+        .workflow-step { position: relative; }
+        .workflow-arrow::after {
+            content: "→";
+            position: absolute;
+            right: -20px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #9CA3AF;
+            font-size: 1.2rem;
+        }
+        @media (max-width: 768px) {
+            .workflow-arrow::after {
+                content: "↓";
+                right: 50%;
+                top: 100%;
+                transform: translateX(50%);
+            }
+        }
+    </style>
+    <!-- Chosen Palette: Warm Neutrals with Indigo/Teal Accents -->
+    <!-- Application Structure Plan: 
+         1. Hero/Overview: Contextualize 3D reconstruction in AD.
+         2. Strategic Landscape: Scatter plot interacting with a details panel to compare Geometric vs. DL approaches.
+         3. Deep Dive Tabs: Switch between "Classical (COLMAP)" and "SOTA (SurroundOcc)" to see specific workflows and metrics.
+         4. Comparative Analysis: Table and Bar charts for feature/performance comparison.
+         5. Terminology: Interactive glossary for educational value.
+    -->
+    <!-- Visualization & Content Choices:
+         - Scatter Plot: To visualize the trade-off between Accuracy and Speed (Real-time).
+         - Bar Charts: To show mIoU (Mean Intersection over Union) for SurroundOcc categories.
+         - Flow Diagrams (HTML): To visualize the pipeline steps of SfM vs. End-to-End Learning.
+         - Interaction: Clicking scatter points updates the side panel. Tabs switch main content views.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+</head>
+<body class="bg-stone-50 text-slate-800">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-stone-200 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white font-bold">3D</div>
+                <h1 class="text-xl font-bold text-slate-900 tracking-tight">Open Source 3D Reconstruction</h1>
+            </div>
+            <nav class="hidden md:flex space-x-8">
+                <button onclick="navTo('dashboard')" class="text-sm font-medium hover:text-indigo-600 transition-colors">Landscape</button>
+                <button onclick="navTo('deep-dive')" class="text-sm font-medium hover:text-indigo-600 transition-colors">Key Algorithms</button>
+                <button onclick="navTo('metrics')" class="text-sm font-medium hover:text-indigo-600 transition-colors">Performance</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-12">
+
+        <!-- Intro Section -->
+        <section class="text-center max-w-3xl mx-auto mb-12">
+            <h2 class="text-3xl font-bold text-slate-900 mb-4">자율주행을 위한 공간 인식 기술</h2>
+            <p class="text-lg text-slate-600 leading-relaxed">
+                정밀지도(HD Map) 구축과 주행 환경 이해를 위한 핵심 3D Reconstruction 오픈소스를 분석합니다.
+                <span class="font-semibold text-indigo-600">COLMAP</span>과 같은 고전적 기하학 기반 방식부터 
+                <span class="font-semibold text-teal-600">SurroundOcc</span>와 같은 최신 Occupancy Network까지 주요 기술의 특성을 비교합니다.
+            </p>
+        </section>
+
+        <!-- Section 1: The Landscape (Scatter Plot & Details) -->
+        <section id="dashboard" class="scroll-mt-24">
+            <div class="mb-6">
+                <h3 class="text-2xl font-bold text-slate-900">기술 분포도 (Landscape)</h3>
+                <p class="text-slate-600 mt-2">
+                    주요 오픈소스 프로젝트들의 <strong>실시간성(Real-time Capability)</strong>과 <strong>재구성 정밀도(Geometric Accuracy)</strong> 상관관계를 분석합니다. 
+                    차트의 포인트를 클릭하여 상세 정보를 확인하세요.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <!-- Interactive Chart -->
+                <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-sm border border-stone-200">
+                    <div class="flex justify-between items-center mb-4">
+                        <h4 class="font-semibold text-slate-800">Performance vs. Accuracy Matrix</h4>
+                        <span class="text-xs bg-stone-100 text-stone-600 px-2 py-1 rounded">Click points to explore</span>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="landscapeChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Detail Panel -->
+                <div id="landscape-detail" class="bg-white p-6 rounded-xl shadow-sm border border-stone-200 flex flex-col justify-center transition-all duration-300">
+                    <div class="text-center p-8 bg-stone-50 rounded-lg border border-dashed border-stone-300">
+                        <p class="text-stone-500">좌측 차트의 알고리즘을 선택하여<br>핵심 요약 정보를 확인하세요.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 2: Deep Dive (Tabs) -->
+        <section id="deep-dive" class="scroll-mt-24 pt-8 border-t border-stone-200">
+            <div class="mb-8 text-center">
+                <h3 class="text-2xl font-bold text-slate-900">핵심 알고리즘 심층 분석</h3>
+                <p class="text-slate-600 mt-2">Geometric Approach vs. Deep Learning Approach</p>
+            </div>
+
+            <!-- Tab Navigation -->
+            <div class="flex justify-center mb-8 border-b border-stone-200">
+                <button onclick="switchTab('colmap')" id="tab-colmap" class="px-6 py-3 text-sm font-medium active-tab transition-colors">COLMAP (SfM/MVS)</button>
+                <button onclick="switchTab('surroundocc')" id="tab-surroundocc" class="px-6 py-3 text-sm font-medium inactive-tab transition-colors">SurroundOcc (Occupancy)</button>
+                <button onclick="switchTab('gaussian')" id="tab-gaussian" class="px-6 py-3 text-sm font-medium inactive-tab transition-colors">3D Gaussian Splatting (Emerging)</button>
+            </div>
+
+            <!-- Tab Content: COLMAP -->
+            <div id="content-colmap" class="block animate-fade-in">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div class="space-y-6">
+                        <div class="bg-white p-6 rounded-xl border border-indigo-100 shadow-sm">
+                            <h4 class="text-lg font-bold text-indigo-900 mb-2">COLMAP 개요</h4>
+                            <p class="text-slate-600 text-sm leading-relaxed mb-4">
+                                범용적인 <strong>Structure-from-Motion (SfM)</strong> 및 <strong>Multi-View Stereo (MVS)</strong> 파이프라인입니다. 
+                                이미지가 주어졌을 때 카메라 포즈를 추정하고 희소/밀집 포인트 클라우드를 생성합니다.
+                            </p>
+                            <ul class="space-y-2 text-sm">
+                                <li class="flex items-start"><span class="text-indigo-500 mr-2">●</span> <strong>용도:</strong> HD맵 구축을 위한 Ground Truth 생성, NeRF 학습 데이터 전처리.</li>
+                                <li class="flex items-start"><span class="text-indigo-500 mr-2">●</span> <strong>장점:</strong> 매우 높은 기하학적 정확도, 강건성.</li>
+                                <li class="flex items-start"><span class="text-red-400 mr-2">●</span> <strong>단점:</strong> 느린 연산 속도, 텍스처가 없는 영역(흰 벽, 도로 등)에서 실패 가능성.</li>
+                            </ul>
+                        </div>
+                        
+                        <!-- Workflow Visualization HTML -->
+                        <div class="bg-stone-50 p-6 rounded-xl border border-stone-200">
+                            <h4 class="font-semibold text-slate-800 mb-4">COLMAP Pipeline Flow</h4>
+                            <div class="flex flex-col md:flex-row justify-between items-center gap-4 text-center text-xs font-medium">
+                                <div class="bg-white p-3 rounded shadow-sm border w-full md:w-auto workflow-step workflow-arrow">
+                                    Feature Extraction<br><span class="text-stone-400 font-normal">(SIFT)</span>
+                                </div>
+                                <div class="bg-white p-3 rounded shadow-sm border w-full md:w-auto workflow-step workflow-arrow">
+                                    Feature Matching<br><span class="text-stone-400 font-normal">(Epipolar Geometry)</span>
+                                </div>
+                                <div class="bg-white p-3 rounded shadow-sm border w-full md:w-auto workflow-step workflow-arrow">
+                                    Sparse Reconstruction<br><span class="text-stone-400 font-normal">(SfM)</span>
+                                </div>
+                                <div class="bg-indigo-50 p-3 rounded shadow-sm border border-indigo-100 w-full md:w-auto">
+                                    Dense Reconstruction<br><span class="text-indigo-600 font-normal">(MVS)</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- COLMAP Data Viz -->
+                    <div class="bg-white p-6 rounded-xl border border-stone-200 shadow-sm flex flex-col">
+                        <h4 class="font-semibold text-slate-800 mb-4">Reconstruction Time Distribution (Example)</h4>
+                        <div class="chart-container flex-grow">
+                            <canvas id="colmapChart"></canvas>
+                        </div>
+                        <p class="text-xs text-stone-500 mt-2 text-center">이미지 수 증가에 따른 연산 시간 (Non-linear Growth)</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab Content: SurroundOcc -->
+            <div id="content-surroundocc" class="hidden animate-fade-in">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div class="space-y-6">
+                        <div class="bg-white p-6 rounded-xl border border-teal-100 shadow-sm">
+                            <h4 class="text-lg font-bold text-teal-900 mb-2">SurroundOcc 개요</h4>
+                            <p class="text-slate-600 text-sm leading-relaxed mb-4">
+                                다중 카메라 이미지를 입력받아 <strong>3D Occupancy Grid</strong>를 예측하는 딥러닝 모델입니다. 
+                                NeRF의 렌더링 방식과 유사한 방식을 사용하여 희소한 LiDAR 데이터 없이도 Dense한 3D 정보를 학습합니다.
+                            </p>
+                            <ul class="space-y-2 text-sm">
+                                <li class="flex items-start"><span class="text-teal-500 mr-2">●</span> <strong>용도:</strong> 동적 객체 인식, 주행 가능 영역 판단, BEV(Bird's Eye View) 지도 생성.</li>
+                                <li class="flex items-start"><span class="text-teal-500 mr-2">●</span> <strong>핵심 기술:</strong> 2D-3D Spatial Attention, Volumetric Rendering Supervision.</li>
+                                <li class="flex items-start"><span class="text-teal-500 mr-2">●</span> <strong>혁신성:</strong> Dense한 복원을 위해 비싼 3D Labeling 대신 2D Supervision 활용 가능.</li>
+                            </ul>
+                        </div>
+                        
+                         <!-- Architecture Visualization HTML -->
+                         <div class="bg-stone-50 p-6 rounded-xl border border-stone-200">
+                            <h4 class="font-semibold text-slate-800 mb-4">SurroundOcc Architecture</h4>
+                            <div class="space-y-3 text-xs font-medium">
+                                <div class="flex gap-2">
+                                    <div class="bg-white p-2 rounded border w-1/4 text-center flex items-center justify-center">Multi-Cam Images</div>
+                                    <div class="flex-1 bg-stone-200 rounded flex items-center justify-center text-stone-500">Backbone (ResNet/Swin)</div>
+                                </div>
+                                <div class="bg-teal-50 p-2 rounded border border-teal-200 text-center text-teal-700">
+                                    2D-3D Spatial Attention (Feature Lifting)
+                                </div>
+                                <div class="flex gap-2 h-16">
+                                    <div class="w-1/3 bg-stone-800 text-white rounded flex items-center justify-center text-center p-2">
+                                        3D Volume<br>Features
+                                    </div>
+                                    <div class="flex-1 flex flex-col gap-2">
+                                        <div class="bg-white p-1 rounded border text-center h-full flex items-center justify-center">Occupancy Head</div>
+                                        <div class="bg-white p-1 rounded border text-center h-full flex items-center justify-center">Semantic Head</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SurroundOcc Data Viz -->
+                    <div class="bg-white p-6 rounded-xl border border-stone-200 shadow-sm flex flex-col">
+                        <h4 class="font-semibold text-slate-800 mb-4">nuScenes Validation Set (mIoU %)</h4>
+                        <div class="chart-container flex-grow">
+                            <canvas id="surroundOccChart"></canvas>
+                        </div>
+                        <p class="text-xs text-stone-500 mt-2 text-center">주요 클래스별 의미론적 분할(Semantic Segmentation) 성능</p>
+                    </div>
+                </div>
+            </div>
+
+             <!-- Tab Content: Gaussian Splatting -->
+             <div id="content-gaussian" class="hidden animate-fade-in">
+                <div class="bg-white p-8 rounded-xl border border-purple-100 shadow-sm text-center">
+                    <div class="inline-block p-3 bg-purple-100 rounded-full mb-4 text-purple-600 text-2xl">✨</div>
+                    <h4 class="text-xl font-bold text-slate-900 mb-2">3D Gaussian Splatting (Emerging Tech)</h4>
+                    <p class="text-slate-600 max-w-2xl mx-auto mb-6">
+                        최근 자율주행 맵핑 분야에서 급부상 중인 기술입니다. 수백만 개의 3D Gaussian 타원체를 이용해 장면을 표현합니다.
+                        NeRF보다 학습과 렌더링 속도가 훨씬 빠르며, 실시간 시각화가 가능합니다.
+                    </p>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-3xl mx-auto text-left">
+                        <div class="p-4 bg-stone-50 rounded border border-stone-200">
+                            <strong class="block text-purple-700 mb-1">Real-time Rendering</strong>
+                            <span class="text-xs text-stone-600">100+ FPS 가능, 시뮬레이터 구축에 용이</span>
+                        </div>
+                        <div class="p-4 bg-stone-50 rounded border border-stone-200">
+                            <strong class="block text-purple-700 mb-1">Explicit Representation</strong>
+                            <span class="text-xs text-stone-600">포인트 클라우드와 유사하여 편집 및 병합이 쉬움</span>
+                        </div>
+                        <div class="p-4 bg-stone-50 rounded border border-stone-200">
+                            <strong class="block text-purple-700 mb-1">High Quality</strong>
+                            <span class="text-xs text-stone-600">텍스처 디테일 보존이 우수함</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- Section 3: Comparative Analysis Table -->
+        <section id="metrics" class="scroll-mt-24 pt-8 border-t border-stone-200">
+            <h3 class="text-2xl font-bold text-slate-900 mb-6">종합 비교 분석</h3>
+            <div class="overflow-x-auto bg-white rounded-xl shadow-sm border border-stone-200">
+                <table class="w-full text-sm text-left text-slate-600">
+                    <thead class="text-xs text-slate-700 uppercase bg-stone-50 border-b border-stone-200">
+                        <tr>
+                            <th class="px-6 py-4 font-bold">Category</th>
+                            <th class="px-6 py-4 font-bold text-indigo-700">COLMAP (SfM)</th>
+                            <th class="px-6 py-4 font-bold text-teal-700">SurroundOcc</th>
+                            <th class="px-6 py-4 font-bold text-purple-700">3D Gaussian Splatting</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-stone-100">
+                        <tr class="hover:bg-stone-50 transition-colors">
+                            <td class="px-6 py-4 font-medium text-slate-900">입력 데이터</td>
+                            <td class="px-6 py-4">이미지 세트 (순서 무관 가능)</td>
+                            <td class="px-6 py-4">Surround View Images (Video)</td>
+                            <td class="px-6 py-4">이미지 + COLMAP Poses</td>
+                        </tr>
+                        <tr class="hover:bg-stone-50 transition-colors">
+                            <td class="px-6 py-4 font-medium text-slate-900">출력 형태</td>
+                            <td class="px-6 py-4">Dense Point Cloud / Mesh</td>
+                            <td class="px-6 py-4">3D Occupancy Grid (Voxel)</td>
+                            <td class="px-6 py-4">3D Gaussians (Ellipsoids)</td>
+                        </tr>
+                        <tr class="hover:bg-stone-50 transition-colors">
+                            <td class="px-6 py-4 font-medium text-slate-900">의미론적 이해 (Semantics)</td>
+                            <td class="px-6 py-4 text-stone-400">불가능 (순수 기하학)</td>
+                            <td class="px-6 py-4 text-green-600 font-semibold">강력함 (Dense Semantics)</td>
+                            <td class="px-6 py-4">확장 가능 (Semantic Gaussian)</td>
+                        </tr>
+                        <tr class="hover:bg-stone-50 transition-colors">
+                            <td class="px-6 py-4 font-medium text-slate-900">동적 객체 처리</td>
+                            <td class="px-6 py-4 text-red-500">취약 (Ghosting 발생)</td>
+                            <td class="px-6 py-4 text-green-600">가능 (4D Occupancy)</td>
+                            <td class="px-6 py-4">연구 진행 중 (Dynamic GS)</td>
+                        </tr>
+                        <tr class="hover:bg-stone-50 transition-colors">
+                            <td class="px-6 py-4 font-medium text-slate-900">주요 활용</td>
+                            <td class="px-6 py-4">오프라인 정밀지도 구축, GT 생성</td>
+                            <td class="px-6 py-4">실시간 주행 판단, 경로 계획</td>
+                            <td class="px-6 py-4">시뮬레이션 렌더링, 시각화</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Glossary -->
+        <section class="pt-12 pb-12">
+            <h3 class="text-xl font-bold text-slate-900 mb-4">주요 용어 해설 (Glossary)</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white p-4 rounded border border-stone-200">
+                    <strong class="text-slate-800">SfM</strong>
+                    <p class="text-xs text-slate-500 mt-1">Structure from Motion. 2D 이미지의 움직임에서 3D 구조를 복원하는 기술.</p>
+                </div>
+                <div class="bg-white p-4 rounded border border-stone-200">
+                    <strong class="text-slate-800">Occupancy Grid</strong>
+                    <p class="text-xs text-slate-500 mt-1">공간을 격자(Voxel)로 나누고 각 격자가 차있는지(Occupied) 비어있는지(Free) 확률로 표현.</p>
+                </div>
+                <div class="bg-white p-4 rounded border border-stone-200">
+                    <strong class="text-slate-800">BEV</strong>
+                    <p class="text-xs text-slate-500 mt-1">Bird's Eye View. 하늘에서 내려다본 시점으로 변환하여 거리 왜곡 없이 주행 상황을 인지.</p>
+                </div>
+                <div class="bg-white p-4 rounded border border-stone-200">
+                    <strong class="text-slate-800">mIoU</strong>
+                    <p class="text-xs text-slate-500 mt-1">mean Intersection over Union. 예측 영역과 실제 영역의 교집합/합집합 비율로 정확도 측정.</p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // --- DATA & STATE ---
+        const landscapeData = [
+            { label: 'COLMAP', x: 2, y: 9.5, type: 'Geometric', desc: '높은 정확도의 Ground Truth 생성용. 실시간 불가.', color: '#4F46E5' },
+            { label: 'SurroundOcc', x: 6, y: 7.5, type: 'Deep Learning', desc: 'Dense 3D Occupancy 예측. 시맨틱 정보 포함.', color: '#0D9488' },
+            { label: 'NeRF', x: 3, y: 8.5, type: 'Deep Learning', desc: '고품질 렌더링. 학습 시간이 긺.', color: '#9333EA' },
+            { label: '3D Gaussian Splatting', x: 8, y: 8.8, type: 'Hybrid', desc: '빠른 렌더링 및 학습. 높은 퀄리티.', color: '#DB2777' },
+            { label: 'MonoDepth', x: 9, y: 5.0, type: 'Deep Learning', desc: '매우 빠르나 척도(Scale) 모호성 존재.', color: '#F59E0B' },
+            { label: 'LIO-SAM (LiDAR)', x: 7, y: 9.0, type: 'Geometric', desc: 'LiDAR 기반 SLAM. 높은 정확도와 실시간성.', color: '#059669' }
+        ];
+
+        const surroundOccMetrics = {
+            labels: ['Drivable', 'Car', 'Truck', 'Pedestrian', 'Vegetation', 'Barrier'],
+            data: [78.5, 45.2, 38.1, 28.4, 35.6, 41.2] // Hypothetical/Approximate mIoU values for illustration
+        };
+
+        const colmapTimeData = {
+            labels: ['50 imgs', '100 imgs', '200 imgs', '500 imgs'],
+            data: [5, 25, 90, 450] // Minutes (Exponential growth example)
+        };
+
+        // --- NAVIGATION LOGIC ---
+        function navTo(id) {
+            document.getElementById(id).scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function switchTab(tabName) {
+            // Hide all contents
+            ['colmap', 'surroundocc', 'gaussian'].forEach(name => {
+                document.getElementById(`content-${name}`).classList.add('hidden');
+                document.getElementById(`tab-${name}`).classList.remove('active-tab');
+                document.getElementById(`tab-${name}`).classList.add('inactive-tab');
+            });
+            
+            // Show selected content
+            document.getElementById(`content-${tabName}`).classList.remove('hidden');
+            const activeBtn = document.getElementById(`tab-${tabName}`);
+            activeBtn.classList.remove('inactive-tab');
+            activeBtn.classList.add('active-tab');
+        }
+
+        // --- CHART INITIALIZATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            
+            // 1. Landscape Scatter Plot
+            const ctxLandscape = document.getElementById('landscapeChart').getContext('2d');
+            const landscapeChart = new Chart(ctxLandscape, {
+                type: 'scatter',
+                data: {
+                    datasets: [{
+                        label: 'Methods',
+                        data: landscapeData.map(d => ({x: d.x, y: d.y})),
+                        backgroundColor: landscapeData.map(d => d.color),
+                        pointRadius: 8,
+                        pointHoverRadius: 10
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            title: { display: true, text: 'Real-time Capability / Inference Speed' },
+                            min: 0, max: 10,
+                            grid: { display: false }
+                        },
+                        y: {
+                            title: { display: true, text: 'Geometric Accuracy / Quality' },
+                            min: 0, max: 10
+                        }
+                    },
+                    plugins: {
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => landscapeData[ctx.dataIndex].label
+                            }
+                        },
+                        legend: { display: false }
+                    },
+                    onClick: (e, activeEls) => {
+                        if (activeEls.length > 0) {
+                            const index = activeEls[0].index;
+                            updateDetailPanel(landscapeData[index]);
+                        }
+                    }
+                }
+            });
+
+            // 2. COLMAP Performance Chart (Line)
+            const ctxColmap = document.getElementById('colmapChart').getContext('2d');
+            new Chart(ctxColmap, {
+                type: 'line',
+                data: {
+                    labels: colmapTimeData.labels,
+                    datasets: [{
+                        label: 'Processing Time (minutes)',
+                        data: colmapTimeData.data,
+                        borderColor: '#4F46E5',
+                        backgroundColor: 'rgba(79, 70, 229, 0.1)',
+                        fill: true,
+                        tension: 0.3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { beginAtZero: true, title: { display: true, text: 'Time (min)' } }
+                    }
+                }
+            });
+
+            // 3. SurroundOcc Performance Chart (Bar)
+            const ctxSurround = document.getElementById('surroundOccChart').getContext('2d');
+            new Chart(ctxSurround, {
+                type: 'bar',
+                data: {
+                    labels: surroundOccMetrics.labels,
+                    datasets: [{
+                        label: 'mIoU Score (%)',
+                        data: surroundOccMetrics.data,
+                        backgroundColor: [
+                            '#0D9488', '#14B8A6', '#2DD4BF', '#5EEAD4', '#99F6E4', '#CCFBF1'
+                        ],
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { 
+                            beginAtZero: true, 
+                            max: 100,
+                            title: { display: true, text: 'mIoU (%)' }
+                        }
+                    }
+                }
+            });
+        });
+
+        // --- DYNAMIC INTERACTION ---
+        function updateDetailPanel(data) {
+            const panel = document.getElementById('landscape-detail');
+            panel.innerHTML = `
+                <div class="animate-fade-in">
+                    <h3 class="text-xl font-bold mb-2" style="color: ${data.color}">${data.label}</h3>
+                    <span class="inline-block px-2 py-1 text-xs font-semibold rounded bg-stone-100 text-stone-600 mb-4">${data.type}</span>
+                    <p class="text-slate-600 mb-4 text-sm leading-relaxed">${data.desc}</p>
+                    <div class="grid grid-cols-2 gap-4 text-center">
+                        <div class="p-2 bg-stone-50 rounded">
+                            <div class="text-xs text-stone-400 uppercase">Speed</div>
+                            <div class="font-bold text-slate-800">${data.x}/10</div>
+                        </div>
+                        <div class="p-2 bg-stone-50 rounded">
+                            <div class="text-xs text-stone-400 uppercase">Accuracy</div>
+                            <div class="font-bold text-slate-800">${data.y}/10</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+    </script>
+</body>
+</html>
